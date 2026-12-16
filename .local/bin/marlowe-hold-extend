@@ -2,8 +2,9 @@
 set -uo pipefail
 [[ -d /marlowe ]] || exec ssh -o BatchMode=yes marlowe "$(basename "$0")" "$@"
 id=${1:?usage: marlowe-hold-extend <hold job id>}
-info=$(squeue -h -j "$id" -o "%j|%T" 2>/dev/null)
-[[ $info == hold-pool-*"|RUNNING" ]] || { echo "$id is not a running pool hold (${info:-not in queue})" >&2; exit 1; }
-scontrol write batch_script "$id" - 2>/dev/null | grep -q -E "trap .* USR2" ||
-    { echo "$id was submitted before holds handled USR2; USR2 would end it, not extend it" >&2; exit 1; }
-scancel --signal=USR2 --batch "$id" && echo "$id: idle clock restarted"
+row=$(squeue -h -j "$id" -t RUNNING -o "%A|%i|%j" 2>/dev/null | awk -F'|' -v id="$id" '$1 == id' | head -1)
+IFS='|' read -r _ label name <<< "$row"
+[[ ${name:-} == hold-pool-* ]] || { echo "$id is not a running pool hold" >&2; exit 1; }
+scontrol write batch_script "$label" - 2>/dev/null | grep -q -E "trap .* USR2" ||
+    { echo "$label does not handle USR2 (no idle limit, or submitted before holds did); USR2 would end it, not extend it" >&2; exit 1; }
+scancel --signal=USR2 --batch "$label" && echo "$label: idle clock restarted"

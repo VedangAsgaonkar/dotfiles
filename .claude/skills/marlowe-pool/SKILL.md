@@ -10,7 +10,7 @@ A cron on Marlowe login-02 (`*/5 * * * * marlowe-pool tick`, code in `~/.config/
 | kind | partition / account | shape | submitted | released after idle | cost |
 | --- | --- | --- | --- | --- | --- |
 | `1gpu` | preempt / marlowe-m000137 | 1 GPU, 14 cpu, 1 h | 4 every hour, more when none are waiting | 10 min | free; preempted any time |
-| `8gpu` | preempt / marlowe-m000137 | whole node, 4 h | 2 every 4 h, more when none are waiting (at most 24 waiting) | never: held its full 4 h (no USR2) | free; slow to start (days) |
+| `8gpu` | preempt / marlowe-m000137 | 8 GPUs, 96 cpus, 1600 GB, node shareable, 4 h | one job array of 16 holds, at most 4 running; a new array when fewer than 4 wait | never: held its full 4 h (no USR2) | free; preempted any time |
 | `batch8` | batch / marlowe-m000137-pm07 | whole node, 2 days | 1 daily at 09:00, at most 2 waiting | 2 h | **billed: 8 GPU-hours per hour held, idle or not** |
 
 ## See what is there
@@ -26,7 +26,7 @@ A running hold with no `steps` is free. `est_start` is slurm's guess and moves.
 ## Use one
 
 ```
-id=$(marlowe-hold-pick batch8)        # claims an idle running hold (most time left) and prints its id; exit 1 if none
+id=$(marlowe-hold-pick batch8)        # claims an idle running hold (most time left) and prints its plain job id (also for array tasks); exit 1 if none
 ```
 
 then from the project's roach environment:
@@ -35,7 +35,7 @@ then from the project's roach environment:
 submit(..., cluster=marlowe.MARLOWE, resources=<shape that fits the hold>, inside=id)
 ```
 
-`1gpu` -> `dataclasses.replace(marlowe.H100_PREEMPT, gpus="1", exclusive=False)`; `8gpu` -> `marlowe.H100_PREEMPT`; `batch8` -> `marlowe.H100`. Submit within the idle window of the claim.
+`1gpu` -> `dataclasses.replace(marlowe.H100_PREEMPT, gpus="1", exclusive=False)`; `8gpu` -> `dataclasses.replace(marlowe.H100_PREEMPT, exclusive=False, cpus_per_task=12, mem="1600G")` (the hold has 96 cpus, not 112); `batch8` -> `marlowe.H100`. Submit within the idle window of the claim.
 
 - Work inside a hold dies with it (preemption, its time limit) and nothing requeues it: only resumable work, resubmitted by `run_id`.
 - Holding or extending `batch8` spends pm07's shared GPU-hours: use it, and extend it, only for work the human asked to run on Marlowe.

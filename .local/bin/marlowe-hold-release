@@ -1,12 +1,20 @@
 #!/bin/bash
 set -uo pipefail
 [[ -d /marlowe ]] || exec ssh -o BatchMode=yes marlowe "$(basename "$0")" "$@"
-id=${1:?usage: marlowe-hold-release <hold job id>}
-info=$(squeue -h -j "$id" -o "%j|%T" 2>/dev/null)
-[[ $info == hold-pool-*"|"* ]] || { echo "$id is not a pool hold (${info:-not in queue})" >&2; exit 1; }
-state=${info#*|}
+id=${1:?usage: marlowe-hold-release <hold job id, or the waiting row of an array: id_[..]>}
+if [[ $id == *_\[* ]]; then
+    master=${id%%_*}
+    [[ $(squeue -h -j "$master" -o %j 2>/dev/null | head -1) == hold-pool-* ]] || { echo "$id is not a pool hold array" >&2; exit 1; }
+    scancel -t PENDING "$master" && echo "$id: cancelled the array's waiting holds; its running holds stay"
+    exit
+fi
+rows=$(squeue -h -j "$id" -o "%A|%i|%j|%T" 2>/dev/null | awk -F'|' -v id="$id" '$1 == id')
+row=$(grep '|RUNNING$' <<< "$rows" | head -1)
+[[ -n $row ]] || row=$(head -1 <<< "$rows")
+IFS='|' read -r _ label name state <<< "$row"
+[[ ${name:-} == hold-pool-* ]] || { echo "$id is not a pool hold (${name:-not in queue})" >&2; exit 1; }
 if [[ $state == RUNNING ]]; then
-    scancel --signal=TERM --batch "$id" && echo "$id: TERM sent to the hold; it releases once no job is running in it"
+    scancel --signal=TERM --batch "$label" && echo "$label: TERM sent to the hold; it releases once no job is running in it"
 else
-    scancel "$id" && echo "$id: cancelled (was $state)"
+    scancel -t PENDING "$label" && echo "$label: cancelled (was $state)"
 fi
