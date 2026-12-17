@@ -8,6 +8,7 @@ from roach.slurm.clusters import marlowe
 
 LOCAL = dataclasses.replace(marlowe.MARLOWE, submit_host=None)
 EXCLUDE = "n[01,15,26]"
+MAX_SUBMIT = 250
 
 KINDS = {
     "1gpu": dict(
@@ -25,7 +26,6 @@ KINDS = {
             marlowe.H100_PREEMPT, exclusive=False, cpus_per_task=12, mem="1600G", exclude=EXCLUDE, time="4:00:00"
         ),
         array="0-15%4",
-        refill_below=4,
         idle_exit_secs=None,
     ),
     "batch8": dict(
@@ -43,25 +43,35 @@ def now() -> str:
     return datetime.now().isoformat(timespec="seconds")
 
 
-def pending(name: str, arrays_only: bool = False) -> int:
+def pending(name: str) -> int:
     out = subprocess.run(
-        ["squeue", "-h", "-r", "-u", subprocess.getoutput("id -un"), "-n", f"hold-{name}", "-t", "PENDING", "-o", "%K|%r"],
+        ["squeue", "-h", "-r", "-u", subprocess.getoutput("id -un"), "-n", f"hold-{name}", "-t", "PENDING", "-o", "%r"],
         capture_output=True, text=True, check=True,
     ).stdout
-    rows = [line.split("|", 1) for line in out.splitlines() if line]
-    return sum(1 for task, reason in rows if "held" not in reason.lower() and (not arrays_only or task.isdigit()))
+    return sum(1 for reason in out.splitlines() if reason and "held" not in reason.lower())
+
+
+def account_jobs(account: str) -> int:
+    out = subprocess.run(["squeue", "-h", "-r", "-A", account, "-o", "%i"], capture_output=True, text=True, check=True).stdout
+    return len(out.split())
+
+
+def array_size(spec: str) -> int:
+    return sum(int(b or a) - int(a) + 1 for a, _, b in (r.partition("-") for r in spec.split("%")[0].split(",")))
 
 
 def submit(kind: str, why: str) -> None:
     k = KINDS[kind]
     name = f"pool-{kind}"
     if "array" in k:
-        w = pending(name, arrays_only=True)
-        if w >= k["refill_below"]:
+        used = account_jobs(k["resources"].account)
+        n = (MAX_SUBMIT - used) // array_size(k["array"])
+        if n <= 0:
             return
-        print(f"{now()} {name} ({why}): {w} array holds waiting, below {k['refill_below']}, submitting array {k['array']}")
-        hold(k["resources"], cluster=LOCAL, name=name, log_root="~/scratch/marlowe-pool/logs",
-             idle_exit_secs=k["idle_exit_secs"], array=k["array"])
+        print(f"{now()} {name} ({why}): account {used}/{MAX_SUBMIT}, submitting {n} array(s) {k['array']}")
+        for _ in range(n):
+            hold(k["resources"], cluster=LOCAL, name=name, log_root="~/scratch/marlowe-pool/logs",
+                 idle_exit_secs=k["idle_exit_secs"], array=k["array"])
         return
     w = pending(name)
     if why == "empty" and w:
