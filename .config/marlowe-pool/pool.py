@@ -18,7 +18,7 @@ KINDS = {
         per_round=4,
         hours=set(range(24)),
         refill_when_empty=True,
-        cap=192,
+        cap=96,
         idle_exit_secs=600,
     ),
     "8gpu": dict(
