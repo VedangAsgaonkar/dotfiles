@@ -10,7 +10,7 @@ A cron on Marlowe login-02 (`*/5 * * * * marlowe-pool tick`, code in `~/.config/
 | kind | partition / account | shape | submitted | released after idle | cost |
 | --- | --- | --- | --- | --- | --- |
 | `1gpu` | preempt / marlowe-m000137 | 1 GPU, 14 cpu, 1 h | 4 every hour, more when none are waiting | 10 min | free; preempted any time |
-| `8gpu` | preempt / marlowe-m000137 | 8 GPUs, 96 cpus, 1600 GB, node shareable, 4 h | job arrays of 16 holds, at most 2 running each; a new array whenever the free account has room for 16 more jobs (250-job limit, shared with the group) | never: held its full 4 h (no USR2) | free; preempted any time |
+| `8gpu` | preempt / marlowe-m000137 | 8 GPUs, 96 cpus, 1600 GB, node shareable, 4 h | job arrays of 16 holds, at most 1 running each; a new array whenever the free account has room for 16 more jobs (250-job limit, shared with the group) | never: held its full 4 h (no USR2) | free; preempted any time |
 | `batch8` | batch / marlowe-m000137-pm07 | whole node, 2 days | 1 daily at 09:00, at most 2 waiting | 2 h | **billed: 8 GPU-hours per hour held, idle or not** |
 
 ## See what is there

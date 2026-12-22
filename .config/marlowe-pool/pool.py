@@ -25,7 +25,7 @@ KINDS = {
         resources=dataclasses.replace(
             marlowe.H100_PREEMPT, exclusive=False, cpus_per_task=12, mem="1600G", exclude=EXCLUDE, time="4:00:00"
         ),
-        array="0-15%2",
+        array="0-15%1",
         idle_exit_secs=None,
     ),
     "batch8": dict(
