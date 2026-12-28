@@ -26,6 +26,7 @@ KINDS = {
             marlowe.H100_PREEMPT, exclusive=False, cpus_per_task=12, mem="1600G", exclude=EXCLUDE, time="4:00:00"
         ),
         array="0-15%1",
+        min_array=4,
         idle_exit_secs=None,
     ),
     "batch8": dict(
@@ -65,13 +66,16 @@ def submit(kind: str, why: str) -> None:
     name = f"pool-{kind}"
     if "array" in k:
         used = account_jobs(k["resources"].account)
-        n = (MAX_SUBMIT - used) // array_size(k["array"])
-        if n <= 0:
+        full, rest = divmod(max(0, MAX_SUBMIT - used), array_size(k["array"]))
+        specs = [k["array"]] * full
+        if rest >= k["min_array"]:
+            specs.append(f"0-{rest - 1}%{k['array'].split('%')[1]}")
+        if not specs:
             return
-        print(f"{now()} {name} ({why}): account {used}/{MAX_SUBMIT}, submitting {n} array(s) {k['array']}")
-        for _ in range(n):
+        print(f"{now()} {name} ({why}): account {used}/{MAX_SUBMIT}, submitting array(s) {' '.join(specs)}")
+        for spec in specs:
             hold(k["resources"], cluster=LOCAL, name=name, log_root="~/scratch/marlowe-pool/logs",
-                 idle_exit_secs=k["idle_exit_secs"], array=k["array"])
+                 idle_exit_secs=k["idle_exit_secs"], array=spec)
         return
     w = pending(name)
     if why == "empty" and w:
